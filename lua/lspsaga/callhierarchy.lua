@@ -303,11 +303,8 @@ function ch:peek_view()
       if not client then
         return
       end
-      local col = lsp.util._get_line_byte_from_position(
-        curnode.value.bufnr,
-        range.start,
-        client.offset_encoding
-      )
+      local col =
+        util.get_line_byte_from_position(curnode.value.bufnr, range.start, client.offset_encoding)
 
       local right_bufnr = vim.api.nvim_win_get_buf(self.right_winid)
       local total_lines = vim.api.nvim_buf_line_count(right_bufnr)
@@ -320,11 +317,7 @@ function ch:peek_view()
         'SagaSearch',
         range.start.line,
         col,
-        lsp.util._get_line_byte_from_position(
-          curnode.value.bufnr,
-          range['end'],
-          client.offset_encoding
-        )
+        util.get_line_byte_from_position(curnode.value.bufnr, range['end'], client.offset_encoding)
       )
       util.map_keys(curnode.value.bufnr, config.callhierarchy.keys.shuttle, function()
         window_shuttle(self.left_winid, self.right_winid)

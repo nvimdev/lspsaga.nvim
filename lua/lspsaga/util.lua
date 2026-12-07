@@ -34,6 +34,15 @@ function M.client_supports_method(client, ...)
   return client_method_wrapper(client, 'supports_method', ...)
 end
 
+function M.get_line_byte_from_position(bufnr, position, position_encoding)
+  local encoding = position_encoding or 'utf-16'
+  if vim.pos and vim.pos.lsp then
+    return vim.pos.lsp(bufnr, position, encoding).col
+  end
+  ---@diagnostic disable-next-line: deprecated
+  return lsp.util._get_line_byte_from_position(bufnr, position, encoding)
+end
+
 function M.path_itera(buf)
   local parts = vim.split(api.nvim_buf_get_name(buf), M.path_sep, { trimempty = true })
   local index = #parts + 1
