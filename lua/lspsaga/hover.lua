@@ -146,18 +146,18 @@ function hover:open_floating_preview(content, option_fn)
     api.nvim_buf_add_highlight(self.bufnr, 0, 'Type', tuncate_lnum - 1, 0, -1)
   end
 
-  vim.treesitter.start(self.bufnr, 'markdown')
-  vim.treesitter.query.set(
-    'markdown',
-    'highlights',
-    [[
-      ([
-        (info_string)
-        (fenced_code_block_delimiter)
-      ] @conceal
-      (#set! conceal ""))
-    ]]
-  )
+  treesitter.stop(self.bufnr)
+  treesitter.highlighter.new(treesitter.get_parser(self.bufnr, 'markdown'), {
+    queries = {
+      markdown = [[
+        ([
+          (info_string)
+          (fenced_code_block_delimiter)
+        ] @conceal
+        (#set! conceal ""))
+      ]],
+    },
+  })
 
   util.scroll_in_float(curbuf, self.winid)
   api.nvim_create_autocmd('WinClosed', {
