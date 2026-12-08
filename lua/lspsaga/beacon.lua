@@ -8,7 +8,7 @@ local function jump_beacon(bufpos, width)
     return
   end
 
-  if width == 0 or not width then
+  if not width or width <= 0 then
     return
   end
 
@@ -41,6 +41,10 @@ local function jump_beacon(bufpos, width)
     60,
     vim.schedule_wrap(function()
       if not api.nvim_win_is_valid(winid) then
+        if not timer:is_closing() then
+          timer:stop()
+          timer:close()
+        end
         return
       end
       local blend = vim.wo[winid].winblend + config.beacon.frequency
