@@ -196,12 +196,16 @@ function ot:parse(symbols, curline)
   if config.outline.layout ~= 'float' then
     api.nvim_buf_attach(self.main_buf, false, {
       on_detach = function()
-        local data = vim.version().minor > 10 and require('lspsaga.symbol.head')
-          or require('lspsaga.symbol')
-        if vim.tbl_count(data) == 0 and api.nvim_win_is_valid(self.winid) then
+        local data = util.nvim_ten() and require('lspsaga.symbol.head') or require('lspsaga.symbol')
+        if vim.tbl_count(data) == 0 and self.winid and api.nvim_win_is_valid(self.winid) then
+          local bufnr, winid = self.bufnr, self.winid
           vim.defer_fn(function()
-            api.nvim_buf_delete(self.bufnr, { force = true })
-            pcall(api.nvim_win_close, self.winid, true)
+            if bufnr and api.nvim_buf_is_valid(bufnr) then
+              pcall(api.nvim_buf_delete, bufnr, { force = true })
+            end
+            if winid and api.nvim_win_is_valid(winid) then
+              pcall(api.nvim_win_close, winid, true)
+            end
           end, 0)
         end
       end,
