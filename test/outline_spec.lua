@@ -20,6 +20,9 @@ describe('outline on_detach', function()
 
   before_each(function()
     require('lspsaga').setup({
+      beacon = {
+        enable = false,
+      },
       outline = {
         layout = 'normal',
         auto_preview = false,
@@ -29,6 +32,15 @@ describe('outline on_detach', function()
     outline = require('lspsaga.symbol.outline')
     for k in pairs(head) do
       head[k] = nil
+    end
+  end)
+
+  after_each(function()
+    local curwin = api.nvim_get_current_win()
+    for _, winid in ipairs(api.nvim_list_wins()) do
+      if winid ~= curwin and api.nvim_win_is_valid(winid) then
+        pcall(api.nvim_win_close, winid, true)
+      end
     end
   end)
 
