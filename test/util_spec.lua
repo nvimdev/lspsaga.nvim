@@ -74,4 +74,15 @@ describe('lspsaga util', function()
     res = util.path_sub('/Users/test/(test-dir)/%proj-rs/src/main.rs', root)
     assert.is_equal('src/main.rs', res)
   end)
+
+  it('util.get_line_byte_from_position', function()
+    api.nvim_buf_set_lines(bufnr, 0, -1, false, { 'local x = "héllo" -- 🚀 end' })
+    eq(0, util.get_line_byte_from_position(bufnr, { line = 0, character = 0 }, 'utf-16'))
+    eq(6, util.get_line_byte_from_position(bufnr, { line = 0, character = 6 }, 'utf-16'))
+    -- "é" is 2 UTF-8 bytes and 1 UTF-16 code unit; byte offset of 'l' after "hé" is 14
+    eq(14, util.get_line_byte_from_position(bufnr, { line = 0, character = 13 }, 'utf-16'))
+    eq(13, util.get_line_byte_from_position(bufnr, { line = 0, character = 13 }, 'utf-8'))
+    -- Default encoding falls back to utf-16 when omitted
+    eq(14, util.get_line_byte_from_position(bufnr, { line = 0, character = 13 }))
+  end)
 end)
