@@ -189,7 +189,7 @@ function diag:get_cursor_diagnostic()
       relatedInformation = vim.tbl_get(entry, 'user_data', 'lsp.relatedInformation'),
       source = entry.source or nil,
       severity = entry.severity or nil,
-      range = {
+      range = vim.tbl_get(entry, 'user_data', 'lsp', 'range') or {
         start = {
           line = entry.lnum,
           character = entry.col,
