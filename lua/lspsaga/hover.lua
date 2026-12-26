@@ -137,6 +137,7 @@ function hover:open_floating_preview(content, option_fn)
       ['conceallevel'] = 2,
       ['concealcursor'] = 'niv',
       ['showbreak'] = 'NONE',
+      ['signcolumn'] = 'no',
       ['wrap'] = true,
     })
     :winhl('HoverNormal', 'HoverBorder')
