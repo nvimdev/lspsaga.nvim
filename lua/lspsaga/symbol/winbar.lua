@@ -92,7 +92,8 @@ end
 local function has_container(node, elements)
   local bar = bar_prefix()
   local type, icon = unpack(get_kind_icon(5))
-  elements[#elements + 1] = string.format('%s%s#%s%s', bar.prefix, type, icon, node.containerName)
+  elements[#elements + 1] =
+    string.format('%s%s#%s%s', bar.prefix, type, icon, stl_escape(node.containerName))
 end
 
 local function insert_elements(buf, node, elements)
