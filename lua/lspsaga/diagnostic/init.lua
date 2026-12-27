@@ -230,12 +230,6 @@ function diag:clean_data()
   clean_ctx()
 end
 
-local original_open_float = vim.diagnostic.open_float
----@diagnostic disable-next-line: duplicate-set-field
-vim.diagnostic.open_float = function(opts, ...)
-  diag.float_bufnr, diag.float_winid = original_open_float(opts, ...)
-end
-
 ---@return boolean valid
 function diag:valid_win_buf()
   if
@@ -256,7 +250,7 @@ function diag:goto_pos(pos, opts)
   local entry = vim.diagnostic.jump(vim.tbl_extend('keep', {
     count = is_forward and 1 or -1,
     on_jump = function()
-      vim.diagnostic.open_float({
+      self.float_bufnr, self.float_winid = vim.diagnostic.open_float({
         border = config.ui.border,
         format = function(d)
           if not vim.bo[api.nvim_get_current_buf()].filetype == 'rust' then
