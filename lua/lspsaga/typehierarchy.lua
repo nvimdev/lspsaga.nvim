@@ -110,8 +110,13 @@ function ch:set_toggle_icon(icon, row, col, virtid)
 end
 
 function ch:set_data_icon(curlnum, data, col)
+  local entry = kind[data.kind]
+  if not entry then
+    return
+  end
+
   buf_set_extmark(self.left_bufnr, ns, curlnum, col, {
-    virt_text = { { kind[data.kind][2], 'Saga' .. kind[data.kind][3] } },
+    virt_text = { { entry[2], 'Saga' .. entry[3] } },
     virt_text_pos = 'overlay',
   })
 end
@@ -464,7 +469,7 @@ function ch:send_prepare_type()
   end
   self.list = slist.new()
 
-  local params = lsp.util.make_position_params()
+  local params = lsp.util.make_position_params(0, util.get_offset_encoding({ client = client }))
   util.client_request(client, get_method(1), params, function(_, result, ctx)
     if api.nvim_get_current_buf() ~= ctx.bufnr then
       return
