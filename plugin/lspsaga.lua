@@ -5,7 +5,8 @@ end
 vim.g.lspsaga_version = '0.3.1'
 
 vim.api.nvim_create_user_command('Lspsaga', function(args)
-  require('lspsaga.command').load_command(args.fargs[1], vim.list_slice(args.fargs, 2))
+  local range = args.range > 0 and { args.line1, args.line2 } or nil
+  require('lspsaga.command').load_command(args.fargs[1], vim.list_slice(args.fargs, 2), range)
 end, {
   range = true,
   nargs = '+',
