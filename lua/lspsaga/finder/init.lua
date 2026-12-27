@@ -343,10 +343,15 @@ function fd:toggle_or_open()
       self:clean()
       local restore = win:minimal_restore()
       local bufnr = vim.uri_to_bufnr(uri)
+      local same_buf = api.nvim_win_get_buf(callerwinid) == bufnr
       api.nvim_win_set_buf(callerwinid, bufnr)
       vim.bo[bufnr].buflisted = true
       restore()
       api.nvim_set_current_win(callerwinid)
+      -- Switching buffers already records a jump, but moving the cursor alone does not.
+      if same_buf and not vim.deep_equal(api.nvim_win_get_cursor(0), pos) then
+        vim.cmd("normal! m'")
+      end
       api.nvim_win_set_cursor(callerwinid, pos)
       beacon({ pos[1] - 1, 0 }, #api.nvim_get_current_line())
       return
