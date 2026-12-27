@@ -43,8 +43,9 @@ local subcommands = {
   diagnostic_jump_prev = function()
     require('lspsaga.diagnostic'):goto_prev()
   end,
-  code_action = function()
-    require('lspsaga.codeaction'):code_action()
+  code_action = function(_, range)
+    local act = require('lspsaga.codeaction')
+    act:code_action({ range = range and act:range_from_lines(range[1], range[2]) })
   end,
   outline = function()
     require('lspsaga.symbol'):outline()
@@ -76,8 +77,8 @@ function command.command_list()
   return vim.tbl_keys(subcommands)
 end
 
-function command.load_command(cmd, arg)
-  subcommands[cmd](arg)
+function command.load_command(cmd, arg, range)
+  subcommands[cmd](arg, range)
 end
 
 return command

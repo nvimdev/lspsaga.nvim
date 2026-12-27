@@ -153,6 +153,24 @@ local function range_from_selection(bufnr, mode)
   }
 end
 
+---Range of a command such as `:'<,'>Lspsaga code_action`. Commands only get line numbers, so the
+---columns of a characterwise selection are read from its marks.
+---@param line1 integer
+---@param line2 integer
+---@return table {start={row, col}, end={row, col}} using (1, 0) indexing
+function act:range_from_lines(line1, line2)
+  local start_col, end_col = 1, math.max(#vim.fn.getline(line2), 1)
+  local first, last = vim.fn.getpos("'<"), vim.fn.getpos("'>")
+  if vim.fn.visualmode() == 'v' and first[2] == line1 and last[2] == line2 then
+    start_col = first[3]
+    end_col = math.min(last[3], end_col)
+  end
+  return {
+    ['start'] = { line1, start_col - 1 },
+    ['end'] = { line2, end_col - 1 },
+  }
+end
+
 function act:send_request(main_buf, options, callback)
   self.bufnr = main_buf
   options = options or {}
