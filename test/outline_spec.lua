@@ -102,4 +102,26 @@ describe('outline on_detach', function()
       vim.wait(50)
     end)
   end)
+
+  it('can be opened again after it was closed as the last window', function()
+    local buf = api.nvim_create_buf(true, false)
+    api.nvim_win_set_buf(0, buf)
+    api.nvim_buf_set_lines(buf, 0, -1, false, { 'local function foo() end' })
+    head[buf] = { symbols = sample_symbols() }
+
+    outline:outline(buf)
+    local outline_buf = outline.bufnr
+    assert.has_no.errors(function()
+      vim.cmd.wincmd('p')
+      vim.cmd.close()
+    end)
+    assert.is_false(api.nvim_buf_is_valid(outline_buf))
+    assert.is_nil(outline.winid)
+
+    api.nvim_win_set_buf(0, buf)
+    assert.has_no.errors(function()
+      outline:outline(buf)
+    end)
+    assert.is_true(api.nvim_win_is_valid(outline.winid))
+  end)
 end)
