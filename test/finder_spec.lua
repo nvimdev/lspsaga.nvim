@@ -91,3 +91,51 @@ describe('finder jumps', function()
     assert.same({ 2, 2 }, api.nvim_win_get_cursor(0))
   end)
 end)
+
+describe('finder preview mappings', function()
+  it('restores the original keys after previewing a buffer twice', function()
+    local api = vim.api
+    local keys = require('lspsaga').config.finder.keys
+    local shuttle = keys.shuttle
+    keys.shuttle = { '<CR>', '[w' }
+    vim.cmd.new()
+    local buf = api.nvim_get_current_buf()
+    api.nvim_buf_set_name(buf, vim.fn.tempname())
+    api.nvim_buf_set_lines(buf, 0, -1, false, { 'target' })
+    local callback = function() end
+    vim.keymap.set('n', '<CR>', callback, { buffer = buf })
+    vim.keymap.set('n', keys.close, 'zz', { buffer = buf })
+    local client = stub(vim.lsp, 'get_client_by_id', function()
+      return { offset_encoding = 'utf-16', config = {} }
+    end)
+    finally(function()
+      client:revert()
+      keys.shuttle = shuttle
+      if finder.lwinid then
+        finder:clean()
+      end
+      api.nvim_buf_delete(buf, { force = true })
+    end)
+
+    finder.list = {
+      value = {
+        winline = 1,
+        client_id = 1,
+        bufnr = buf,
+        range = { start = { line = 0, character = 0 }, ['end'] = { line = 0, character = 6 } },
+      },
+    }
+    finder.layout = 'float'
+    finder:init_layout()
+    for _ = 1, 2 do
+      api.nvim_exec_autocmds('CursorMoved', { buffer = finder.lbufnr })
+    end
+    api.nvim_set_current_win(finder.rwinid)
+    assert.is_not_equal(callback, vim.fn.maparg('<CR>', 'n', false, true).callback)
+    finder:clean()
+
+    assert.is_equal(callback, vim.fn.maparg('<CR>', 'n', false, true).callback)
+    assert.is_equal('zz', vim.fn.maparg(keys.close, 'n'))
+    assert.is_not_equal(1, vim.fn.maparg('[w', 'n', false, true).buffer)
+  end)
+end)

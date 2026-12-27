@@ -213,7 +213,45 @@ function fd:close_on_bufenter(args)
   end)
 end
 
+local function map_preview(self, bufnr)
+  local maps = {}
+  local function map(keys, callback)
+    for _, key in ipairs(util.as_table(keys)) do
+      maps[key] = { previous = fn.maparg(key, 'n', false, true), callback = callback }
+    end
+  end
+
+  map(config.finder.keys.close, function()
+    self:clean()
+  end)
+  map(config.finder.keys.shuttle, function()
+    if api.nvim_get_current_win() ~= self.rwinid then
+      return
+    end
+    vim.opt.eventignore:append('BufEnter')
+    api.nvim_set_current_win(self.lwinid)
+    vim.opt.eventignore:remove('BufEnter')
+  end)
+
+  for key, entry in pairs(maps) do
+    util.map_keys(bufnr, key, entry.callback)
+  end
+
+  return function()
+    for key, entry in pairs(maps) do
+      if fn.maparg(key, 'n', false, true).callback == entry.callback then
+        if entry.previous.buffer == 1 then
+          fn.mapset('n', false, entry.previous)
+        else
+          api.nvim_buf_del_keymap(bufnr, 'n', key)
+        end
+      end
+    end
+  end
+end
+
 function fd:event()
+  self.restore_maps = {}
   api.nvim_create_autocmd('CursorMoved', {
     buffer = self.lbufnr,
     callback = function()
@@ -259,6 +297,11 @@ function fd:event()
       end
 
       api.nvim_win_call(self.rwinid, function()
+        -- Multiple results can preview the same buffer. Save its mappings only once.
+        local bufnr = node.value.bufnr
+        if not self.restore_maps[bufnr] then
+          self.restore_maps[bufnr] = map_preview(self, bufnr)
+        end
         local height = api.nvim_win_get_height(self.rwinid)
         local top = range.start.line + 1 - bit.rshift(height, 2)
         if top <= 0 then
@@ -283,18 +326,6 @@ function fd:event()
         col,
         util.get_line_byte_from_position(node.value.bufnr, range['end'], client.offset_encoding)
       )
-      node.value.rendered = true
-      util.map_keys(node.value.bufnr, config.finder.keys.close, function()
-        self:clean()
-      end)
-      util.map_keys(node.value.bufnr, config.finder.keys.shuttle, function()
-        if api.nvim_get_current_win() ~= self.rwinid then
-          return
-        end
-        vim.opt.eventignore:append('BufEnter')
-        api.nvim_set_current_win(self.lwinid)
-        vim.opt.eventignore:remove('BufEnter')
-      end)
     end,
   })
 
@@ -311,13 +342,14 @@ function fd:clean()
   slist.list_map(self.list, function(node)
     if node.value.wipe then
       api.nvim_buf_delete(node.value.bufnr, { force = true })
-      return
-    end
-    if node.value.bufnr and api.nvim_buf_is_valid(node.value.bufnr) and node.value.rendered then
-      api.nvim_buf_clear_namespace(node.value.bufnr, ns, 0, -1)
-      pcall(api.nvim_buf_del_keymap, node.value.bufnr, 'n', config.finder.keys.close)
     end
   end)
+  for bufnr, restore in pairs(self.restore_maps or {}) do
+    if api.nvim_buf_is_valid(bufnr) then
+      api.nvim_buf_clear_namespace(bufnr, ns, 0, -1)
+      api.nvim_buf_call(bufnr, restore)
+    end
+  end
   clean_ctx()
 end
 
