@@ -139,3 +139,85 @@ describe('finder preview mappings', function()
     assert.is_not_equal(1, vim.fn.maparg('[w', 'n', false, true).buffer)
   end)
 end)
+
+describe('finder results', function()
+  local api = vim.api
+  local names, bufs, client
+
+  local function location(name, line)
+    return {
+      uri = vim.uri_from_fname(names[name]),
+      range = { start = { line = line, character = 0 }, ['end'] = { line = line, character = 6 } },
+    }
+  end
+
+  -- the text of every line in the finder window, with file paths cut to the file name
+  local function render(results)
+    finder.list = require('lspsaga.slist').new()
+    finder.layout = 'float'
+    finder:handler('textDocument/references', results, function() end, true)
+    return vim.tbl_map(function(line)
+      return (line:gsub('^( +).*/', '%1'))
+    end, api.nvim_buf_get_lines(finder.lbufnr, 0, -1, false))
+  end
+
+  before_each(function()
+    names, bufs = {}, {}
+    local dir = vim.fn.tempname()
+    for _, name in ipairs({ 'main', 'log' }) do
+      names[name] = dir .. '/' .. name
+      local buf = vim.fn.bufadd(names[name])
+      vim.fn.bufload(buf)
+      api.nvim_buf_set_lines(buf, 0, -1, false, { name .. ' 1', name .. ' 2' })
+      bufs[#bufs + 1] = buf
+    end
+    client = stub(vim.lsp, 'get_client_by_id', function()
+      return { offset_encoding = 'utf-16', config = {} }
+    end)
+  end)
+
+  after_each(function()
+    if finder.lwinid then
+      finder:clean()
+    end
+    client:revert()
+    for _, buf in ipairs(bufs) do
+      api.nvim_buf_delete(buf, { force = true })
+    end
+  end)
+
+  it('lists every reference below its own file', function()
+    local lines = render({
+      { result = { location('main', 0), location('log', 0), location('main', 1) } },
+    })
+    assert.same({
+      '  REFERENCES',
+      '    main',
+      '      main 1',
+      '      main 2',
+      '    log',
+      '      log 1',
+    }, lines)
+    -- the entries still point at the location they show
+    local node = require('lspsaga.slist').find_node(finder.list, 4)
+    assert.is_equal(bufs[1], node.value.bufnr)
+    assert.is_equal(1, node.value.range.start.line)
+  end)
+
+  it('repeats the file name when another client returns the same file', function()
+    local lines = render({
+      { result = { location('main', 0), location('log', 0) } },
+      { result = { location('main', 1) } },
+    })
+    assert.same({
+      '  REFERENCES',
+      '    main',
+      '      main 1',
+      '    log',
+      '      log 1',
+      '  REFERENCES',
+      '    main',
+      '      main 2',
+    }, lines)
+  end)
+end)

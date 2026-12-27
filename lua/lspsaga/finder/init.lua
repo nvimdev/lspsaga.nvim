@@ -106,11 +106,29 @@ function fd:method_title(method, row)
   slist.tail_push(self.list, n)
 end
 
-function fd:handler(method, results, spin_close, done)
-  local rendered_fname = {}
+-- servers can return the locations of one file scattered between those of other files
+local function group_by_file(locations)
+  local fnames, groups = {}, {}
+  for _, res in ipairs(locations) do
+    local fname = vim.uri_to_fname(res.uri or res.targetUri)
+    if not groups[fname] then
+      fnames[#fnames + 1] = fname
+      groups[fname] = {}
+    end
+    table.insert(groups[fname], res)
+  end
 
+  local grouped = {}
+  for _, fname in ipairs(fnames) do
+    vim.list_extend(grouped, groups[fname])
+  end
+  return grouped
+end
+
+function fd:handler(method, results, spin_close, done)
   for client_id, item in pairs(results) do
-    for i, res in ipairs(item.result or {}) do
+    local last_fname
+    for i, res in ipairs(group_by_file(item.result or {})) do
       if not self.lbufnr then
         spin_close()
         self:init_layout()
@@ -128,6 +146,8 @@ function fd:handler(method, results, spin_close, done)
         row = row + 1
       end
       local fname = vim.uri_to_fname(uri)
+      local new_file = fname ~= last_fname
+      last_fname = fname
       if config.finder.fname_sub and type(config.finder.fname_sub) == 'function' then
         fname = config.finder.fname_sub(fname)
       end
@@ -135,8 +155,7 @@ function fd:handler(method, results, spin_close, done)
       if not client then
         return
       end
-      if not vim.tbl_contains(rendered_fname, fname) then
-        rendered_fname[#rendered_fname + 1] = fname
+      if new_file then
         local node = {
           count = #item.result,
           expand = true,
