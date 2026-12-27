@@ -110,8 +110,13 @@ function ch:set_toggle_icon(icon, row, col, virtid)
 end
 
 function ch:set_data_icon(curlnum, data, col)
+  local entry = kind[data.kind]
+  if not entry then
+    return
+  end
+
   buf_set_extmark(self.left_bufnr, ns, curlnum, col, {
-    virt_text = { { kind[data.kind][2], 'Saga' .. kind[data.kind][3] } },
+    virt_text = { { entry[2], 'Saga' .. entry[3] } },
     virt_text_pos = 'overlay',
   })
 end
