@@ -43,6 +43,14 @@ function M.get_line_byte_from_position(bufnr, position, position_encoding)
   return lsp.util._get_line_byte_from_position(bufnr, position, encoding)
 end
 
+function M.jump_to_location(location, offset_encoding)
+  if lsp.util.show_document then
+    return lsp.util.show_document(location, offset_encoding)
+  end
+  ---@diagnostic disable-next-line: deprecated
+  return lsp.util.jump_to_location(location, offset_encoding)
+end
+
 function M.path_itera(buf)
   local parts = vim.split(api.nvim_buf_get_name(buf), M.path_sep, { trimempty = true })
   local index = #parts + 1
