@@ -87,9 +87,9 @@ end
 
 local preview_buf, preview_winid
 
----create a preview window according given window
+---get the preview window options according given window
 ---default is under the given window
-local function create_preview_win(content, main_winid)
+local function get_preview_opt(content, main_winid)
   -- Get the configuration of the main window
   local win_conf = api.nvim_win_get_config(main_winid)
   local opt = {
@@ -111,65 +111,30 @@ local function create_preview_win(content, main_winid)
   local north = win_conf.anchor:sub(1, 1) == 'N'
   local row = util.is_ten and win_conf.row or win_conf.row[false]
 
-  -- Calculate available space above (valid_top_height) and below (valid_bot_height)
-  local valid_top_height = math.max(0, row - margin)
-  local valid_bot_height = north and (winheight - row - win_conf.height - margin)
-    or (winheight - row - margin)
+  -- Edges of the main window, the border included
+  local top = north and row or row - win_conf.height - margin
+  local bottom = north and row + win_conf.height + margin or row
 
-  -- Determine the preview window height
-  local new_win_height = #content + margin
-  new_win_height = math.min(new_win_height, math.max(valid_bot_height, valid_top_height))
+  -- Content height that fits above (anchor S) and below (anchor N) the main window
+  local valid_height = { S = top - margin, N = winheight - bottom - margin }
 
-  -- Adjust anchor and position based on available space
-  local east_or_west = win_conf.anchor:sub(2, 2)
-
-  if north then
-    if valid_top_height >= new_win_height then
-      opt.anchor = 'S' .. east_or_west
-      opt.row = row
-      opt.height = new_win_height
-    elseif valid_bot_height >= new_win_height then
-      opt.anchor = 'N' .. east_or_west
-      opt.row = row + win_conf.height + margin
-      opt.height = new_win_height
-    else
-      -- Fallback: Fit within whichever space is larger
-      if valid_top_height > valid_bot_height then
-        opt.anchor = 'S' .. east_or_west
-        opt.row = row
-        opt.height = valid_top_height
-      else
-        opt.anchor = 'N' .. east_or_west
-        opt.row = row + win_conf.height + margin
-        opt.height = valid_bot_height
-      end
-    end
-  else
-    if valid_bot_height >= new_win_height then
-      opt.anchor = 'N' .. east_or_west
-      opt.row = row
-      opt.height = new_win_height
-    elseif valid_top_height >= new_win_height then
-      opt.anchor = 'S' .. east_or_west
-      opt.row = row - win_conf.height - margin
-      opt.height = new_win_height
-    else
-      -- Fallback: Fit within whichever space is larger
-      if valid_bot_height > valid_top_height then
-        opt.anchor = 'N' .. east_or_west
-        opt.row = row
-        opt.height = valid_bot_height
-      else
-        opt.anchor = 'S' .. east_or_west
-        opt.row = row - win_conf.height - margin
-        opt.height = valid_top_height
-      end
-    end
+  -- Prefer the side of the cursor line, unless the content is too long and fits better on the other
+  local side = north and 'S' or 'N'
+  local other = north and 'N' or 'S'
+  if valid_height[side] < #content and valid_height[side] < valid_height[other] then
+    side = other
   end
 
-  -- Create the preview window with calculated options and set content/buffer options.
+  opt.anchor = side .. win_conf.anchor:sub(2, 2)
+  opt.row = side == 'S' and top or bottom
+  opt.height = math.max(1, math.min(#content, valid_height[side]))
+  return opt
+end
+
+---create a preview window according given window
+local function create_preview_win(content, main_winid)
   preview_buf, preview_winid = win
-    :new_float(opt, false, true)
+    :new_float(get_preview_opt(content, main_winid), false, true)
     :setlines(content)
     :bufopt({
       ['filetype'] = 'diff',
@@ -200,12 +165,7 @@ local function action_preview(main_winid, main_buf, tuple)
     vim.bo[preview_buf].modifiable = true
     api.nvim_buf_set_lines(preview_buf, 0, -1, false, diff)
     vim.bo[preview_buf].modifiable = false
-    local win_conf = api.nvim_win_get_config(preview_winid)
-    win_conf.height = math.min(win_conf.height, #diff)
-    local new_width = util.get_max_content_length(diff)
-    local main_width = api.nvim_win_get_width(main_winid)
-    win_conf.width = new_width < main_width and main_width or new_width
-    api.nvim_win_set_config(preview_winid, win_conf)
+    api.nvim_win_set_config(preview_winid, get_preview_opt(diff, main_winid))
   end
 
   return preview_buf, preview_winid
