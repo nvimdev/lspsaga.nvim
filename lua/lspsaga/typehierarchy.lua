@@ -258,7 +258,7 @@ function ch:keymap()
       if not string.match(uri, '^[^:]+://') then -- not uri
         uri = vim.uri_from_fname(uri)
       end
-      vim.lsp.util.jump_to_location({
+      util.jump_to_location({
         uri = uri,
         range = {
           start = start,
