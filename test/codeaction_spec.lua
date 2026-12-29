@@ -64,4 +64,55 @@ describe('code action module', function()
       range_of('VG:Lspsaga code_action<CR>')
     end)
   end)
+
+  describe('preview', function()
+    local preview = require('lspsaga.codeaction.preview')
+    local bufnr, menu, get_client
+
+    -- code action that removes the first lines of the buffer
+    local function remove_lines(count)
+      local range = {
+        start = { line = 0, character = 0 },
+        ['end'] = { line = count, character = 0 },
+      }
+      local changes = { [vim.uri_from_bufnr(bufnr)] = { { range = range, newText = '' } } }
+      return { 1, { title = 'remove', edit = { changes = changes } } }
+    end
+
+    local function open_menu()
+      api.nvim_set_current_buf(bufnr)
+      api.nvim_win_set_cursor(0, { 1, 0 })
+      menu = select(2, require('lspsaga.window'):new_float({ height = 1, width = 10 }):wininfo())
+    end
+
+    before_each(function()
+      bufnr = api.nvim_create_buf(false, true)
+      api.nvim_buf_set_lines(bufnr, 0, -1, false, vim.split(('line\n'):rep(20), '\n'))
+      get_client = stub(vim.lsp, 'get_client_by_id').returns({ offset_encoding = 'utf-16' })
+    end)
+
+    after_each(function()
+      preview.preview_win_close()
+      api.nvim_win_close(menu, true)
+      get_client:revert()
+      vim.cmd('silent! only')
+      api.nvim_buf_delete(bufnr, { force = true })
+    end)
+
+    it('has the height of the change of the selected action', function()
+      open_menu()
+      for _, count in ipairs({ 1, 10, 3 }) do
+        local buf, winid = preview.action_preview(menu, bufnr, remove_lines(count))
+        assert.same(api.nvim_buf_line_count(buf), api.nvim_win_get_height(winid))
+      end
+    end)
+
+    it('opens in a window with few lines', function()
+      vim.cmd('split')
+      api.nvim_win_set_height(0, 4)
+      open_menu()
+      local _, winid = preview.action_preview(menu, bufnr, remove_lines(1))
+      assert.is_true(api.nvim_win_is_valid(winid))
+    end)
+  end)
 end)
