@@ -114,5 +114,40 @@ describe('code action module', function()
       local _, winid = preview.action_preview(menu, bufnr, remove_lines(1))
       assert.is_true(api.nvim_win_is_valid(winid))
     end)
+
+    it('shows the changes of other files under their name', function()
+      local fname = vim.fn.tempname()
+      vim.fn.writefile({ 'one', 'two', 'three' }, fname)
+      open_menu()
+
+      local range = { start = { line = 1, character = 0 }, ['end'] = { line = 1, character = 3 } }
+      local tuple = remove_lines(1)
+      tuple[2].edit.changes[vim.uri_from_fname(fname)] = { { range = range, newText = 'TWO' } }
+      local buf = preview.action_preview(menu, bufnr, tuple)
+
+      assert.same(
+        { '-line', '+++ ' .. vim.fn.fnamemodify(fname, ':~:.'), '-two', '+TWO', '' },
+        api.nvim_buf_get_lines(buf, 0, -1, false)
+      )
+      vim.fn.delete(fname)
+    end)
+
+    it('shows the content of a new file', function()
+      local uri = vim.uri_from_fname(vim.fn.tempname())
+      open_menu()
+
+      local start = { line = 0, character = 0 }
+      local edits = { { range = { start = start, ['end'] = start }, newText = 'one\ntwo' } }
+      local changes =
+        { { kind = 'create', uri = uri }, { textDocument = { uri = uri }, edits = edits } }
+      local action = { title = 'new file', edit = { documentChanges = changes } }
+      local buf = preview.action_preview(menu, bufnr, { 1, action })
+
+      local fname = vim.fn.fnamemodify(vim.uri_to_fname(uri), ':~:.')
+      assert.same(
+        { '+++ ' .. fname, '+one', '+two', '' },
+        api.nvim_buf_get_lines(buf, 0, -1, false)
+      )
+    end)
   end)
 end)

@@ -3,6 +3,45 @@ local config = require('lspsaga').config
 local win = require('lspsaga.window')
 local util = require('lspsaga.util')
 
+---lines of a buffer, or of its file when the buffer is not loaded
+local function get_lines(bufnr)
+  if api.nvim_buf_is_loaded(bufnr) then
+    return api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  end
+  local fname = api.nvim_buf_get_name(bufnr)
+  if vim.fn.filereadable(fname) == 0 then
+    return {}
+  end
+  return vim.tbl_map(function(line)
+    return (line:gsub('\r$', ''))
+  end, vim.fn.readfile(fname))
+end
+
+---diff between the current text of a buffer and its text with the changes
+local function get_file_diff(bufnr, changes, offset_encoding)
+  local tmp_buf = api.nvim_create_buf(false, false)
+  vim.bo[tmp_buf].bufhidden = 'wipe'
+  local lines = get_lines(bufnr)
+  api.nvim_buf_set_lines(tmp_buf, 0, -1, false, lines)
+  lsp.util.apply_text_edits(changes, tmp_buf, offset_encoding)
+
+  local data = api.nvim_buf_get_lines(tmp_buf, 0, -1, false)
+  data = vim.tbl_map(function(line)
+    return line .. '\n'
+  end, data)
+
+  lines = vim.tbl_map(function(line)
+    return line .. '\n'
+  end, lines)
+
+  api.nvim_buf_delete(tmp_buf, { force = true })
+  ---@diagnostic disable-next-line: missing-fields
+  return vim.diff(table.concat(lines), table.concat(data), {
+    algorithm = 'minimal',
+    ctxlen = 0,
+  })
+end
+
 local function get_action_diff(main_buf, tuple)
   if not tuple or not tuple[2] then
     return
@@ -22,57 +61,35 @@ local function get_action_diff(main_buf, tuple)
   end
 
   local all_changes = {}
+  local renamed = {}
   if action.edit.documentChanges then
-    for _, item in pairs(action.edit.documentChanges) do
-      if item.textDocument then
-        if not all_changes[item.textDocument.uri] then
-          all_changes[item.textDocument.uri] = {}
-        end
-        for _, edit in pairs(item.edits) do
-          all_changes[item.textDocument.uri][#all_changes[item.textDocument.uri] + 1] = edit
-        end
+    for _, item in ipairs(action.edit.documentChanges) do
+      if item.kind == 'rename' then
+        renamed[item.newUri] = renamed[item.oldUri] or item.oldUri
+      elseif item.textDocument then
+        local uri = renamed[item.textDocument.uri] or item.textDocument.uri
+        all_changes[uri] = vim.list_extend(all_changes[uri] or {}, item.edits)
       end
     end
   elseif action.edit.changes then
     all_changes = action.edit.changes
   end
 
-  if not (all_changes and not vim.tbl_isempty(all_changes)) then
-    return
+  local main_uri = vim.uri_from_bufnr(main_buf)
+  local diff, other_files = '', {}
+  for uri, changes in pairs(all_changes) do
+    -- an unnamed buffer can only be found by its uri
+    local bufnr = uri == main_uri and main_buf or vim.uri_to_bufnr(uri)
+    local file_diff = get_file_diff(bufnr, changes, client.offset_encoding)
+    if bufnr == main_buf then
+      diff = file_diff
+    elseif #file_diff > 0 then
+      local fname = vim.fn.fnamemodify(api.nvim_buf_get_name(bufnr), ':~:.')
+      other_files[#other_files + 1] = '+++ ' .. fname .. '\n' .. file_diff
+    end
   end
-
-  local tmp_buf = api.nvim_create_buf(false, false)
-  vim.bo[tmp_buf].bufhidden = 'wipe'
-  local lines = api.nvim_buf_get_lines(main_buf, 0, -1, false)
-  api.nvim_buf_set_lines(tmp_buf, 0, -1, false, lines)
-
-  local srow = 0
-  local erow = 0
-  for _, changes in pairs(all_changes) do
-    lsp.util.apply_text_edits(changes, tmp_buf, client.offset_encoding)
-    vim.tbl_map(function(item)
-      srow = srow == 0 and item.range.start.line or srow
-      erow = erow == 0 and item.range['end'].line or erow
-      srow = math.min(srow, item.range.start.line)
-      erow = math.max(erow, item.range['end'].line)
-    end, changes)
-  end
-
-  local data = api.nvim_buf_get_lines(tmp_buf, 0, -1, false)
-  data = vim.tbl_map(function(line)
-    return line .. '\n'
-  end, data)
-
-  lines = vim.tbl_map(function(line)
-    return line .. '\n'
-  end, lines)
-
-  api.nvim_buf_delete(tmp_buf, { force = true })
-  ---@diagnostic disable-next-line: missing-fields
-  local diff = vim.diff(table.concat(lines), table.concat(data), {
-    algorithm = 'minimal',
-    ctxlen = 0,
-  })
+  table.sort(other_files)
+  diff = diff .. table.concat(other_files)
 
   if #diff == 0 then
     return
