@@ -116,7 +116,8 @@ describe('code action module', function()
     end)
 
     it('shows the changes of other files under their name', function()
-      local fname = vim.fn.tempname()
+      -- the temp directory is a symlink on macOS, buffer names are resolved
+      local fname = vim.fn.resolve(vim.fn.tempname())
       vim.fn.writefile({ 'one', 'two', 'three' }, fname)
       open_menu()
 
@@ -133,7 +134,7 @@ describe('code action module', function()
     end)
 
     it('shows the content of a new file', function()
-      local uri = vim.uri_from_fname(vim.fn.tempname())
+      local uri = vim.uri_from_fname(vim.fn.resolve(vim.fn.tempname()))
       open_menu()
 
       local start = { line = 0, character = 0 }
