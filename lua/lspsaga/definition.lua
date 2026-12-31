@@ -301,6 +301,23 @@ function def:goto_handler(result, context, args)
   local range = result.range or result.targetSelectionRange
 
   local target_bufnr = vim.uri_to_bufnr(result.uri or result.targetUri)
+  local promoted = false
+  if self.list and get_node_idx(self.list, api.nvim_get_current_win()) then
+    -- Closing the preview stack must not wipe the jump target or unsaved edits.
+    for _, node in ipairs(self.list) do
+      if node.wipe and (node.bufnr == target_bufnr or vim.bo[node.bufnr].modified) then
+        if node.bufnr == target_bufnr then
+          promoted = true
+        end
+        vim.bo[node.bufnr].bufhidden = 'hide'
+        node.wipe = false
+      end
+    end
+    self:close_all()
+    if promoted then
+      vim.bo[target_bufnr].bufhidden = ''
+    end
+  end
   if not api.nvim_buf_is_loaded(target_bufnr) then
     vim.fn.bufload(target_bufnr)
   end
