@@ -225,10 +225,14 @@ function def:definition_request(method, handler_T, args)
   end
   self.pending_request = true
   local count = #util.get_client_by_method(method)
+  local handled = false
 
   lsp.buf_request(current_buf, method, params, function(_, result, context)
     self.pending_request = false
     count = count - 1
+    if handled then
+      return
+    end
     if not result or vim.tbl_count(result) == 0 then
       if #self.list == 0 and count == 0 then
         vim.notify(
@@ -238,6 +242,7 @@ function def:definition_request(method, handler_T, args)
       end
       return
     end
+    handled = true
 
     -- set jumplist
     vim.cmd("normal! m'")
